@@ -64,6 +64,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5001
+      PRISMA_SCHEMA: prisma/schema.postgres.prisma
       DATABASE_URL: postgresql://labsmart_user:${POSTGRES_PASSWORD}@postgres:5432/labsmart_db?schema=public
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       S3_ENDPOINT: http://minio:9000
