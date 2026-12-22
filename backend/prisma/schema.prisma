@@ -1,22 +1,28 @@
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 generator client {
-  provider   = "prisma-client-js"
-  engineType = "library"
+  provider = "prisma-client-js"
 }
 
 // ==========================================
 // 1. IDENTITY, SESSIONS & RBAC
 // ==========================================
 
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+  DEACTIVATED
+}
+
 model User {
   id                 String              @id @default(uuid())
   email              String              @unique
   passwordHash       String
   phoneNumber        String?             @unique
-  status             String              @default("ACTIVE") // ACTIVE, SUSPENDED, PENDING_VERIFICATION, DEACTIVATED
+  status             UserStatus          @default(ACTIVE)
   isMfaEnabled       Boolean             @default(false)
   mfaSecret          String?
   lastLoginAt        DateTime?
@@ -37,6 +43,7 @@ model User {
   notifications      Notification[]
 
   @@index([email])
+  @@index([phoneNumber])
 }
 
 model Role {
@@ -115,6 +122,13 @@ model RefreshToken {
 // 2. PATIENTS & CLINICAL DEMOGRAPHICS
 // ==========================================
 
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNKNOWN
+}
+
 model Patient {
   id                String            @id @default(uuid())
   userId            String            @unique
@@ -123,11 +137,11 @@ model Patient {
   firstName         String
   lastName          String
   dateOfBirth       DateTime
-  gender            String            @default("MALE") // MALE, FEMALE, OTHER, UNKNOWN
+  gender            Gender
   bloodGroup        String?
-  emergencyContact  String?           // JSON stringified
-  allergies         String?           // Comma-separated or JSON
-  chronicConditions String?           // Comma-separated or JSON
+  emergencyContact  Json?
+  allergies         String[]
+  chronicConditions String[]
   address           String?
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -141,6 +155,7 @@ model Patient {
 
   @@index([mrn])
   @@index([abhaId])
+  @@index([lastName, firstName])
 }
 
 // ==========================================
@@ -151,7 +166,7 @@ model Facility {
   id          String        @id @default(uuid())
   name        String
   code        String        @unique
-  type        String        // HOSPITAL, DIAGNOSTIC_CENTER, COLLECTION_CENTER
+  type        String
   address     String
   city        String
   phone       String
@@ -219,16 +234,27 @@ model StaffMember {
 // 4. TEST CATALOG & PARAMETERS
 // ==========================================
 
+enum SpecimenType {
+  WHOLE_BLOOD
+  SERUM
+  PLASMA
+  URINE
+  CSF
+  SWAB
+  BIOPSY
+  STOOL
+}
+
 model TestCatalog {
   id              String          @id @default(uuid())
   code            String          @unique
   name            String
   category        String
-  specimenType    String          @default("WHOLE_BLOOD")
+  specimenType    SpecimenType
   tubeColor       String?
   fastingRequired Boolean         @default(false)
   tatHours        Int             @default(4)
-  basePrice       Float           @default(350.0)
+  basePrice       Decimal         @db.Decimal(10, 2)
   isActive        Boolean         @default(true)
   createdAt       DateTime        @default(now())
 
@@ -255,7 +281,7 @@ model TestParameter {
 model ReferenceInterval {
   id          String        @id @default(uuid())
   parameterId String
-  gender      String?       // MALE, FEMALE
+  gender      Gender?
   minAgeYears Int           @default(0)
   maxAgeYears Int           @default(120)
   lowerLimit  Float
@@ -271,13 +297,22 @@ model ReferenceInterval {
 // 5. APPOINTMENTS & PRESCRIPTIONS
 // ==========================================
 
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
 model Appointment {
   id          String            @id @default(uuid())
   patientId   String
   doctorId    String
   scheduledAt DateTime
-  status      String            @default("SCHEDULED")
-  type        String            @default("IN_CLINIC")
+  status      AppointmentStatus @default(SCHEDULED)
+  type        String
   notes       String?
   createdAt   DateTime          @default(now())
 
@@ -285,11 +320,18 @@ model Appointment {
   doctor      Doctor            @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 }
 
+enum PrescriptionStatus {
+  PENDING
+  PARTIALLY_FULFILLED
+  COMPLETED
+  CANCELLED
+}
+
 model Prescription {
   id        String             @id @default(uuid())
   patientId String
   doctorId  String
-  status    String             @default("PENDING")
+  status    PrescriptionStatus @default(PENDING)
   notes     String?
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
@@ -314,15 +356,34 @@ model PrescriptionItem {
 // 6. ORDERS, SAMPLES, & LAB STATE MACHINES
 // ==========================================
 
+enum OrderPriority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
+enum OrderStatus {
+  ORDERED
+  SCHEDULED
+  COLLECTED
+  RECEIVED
+  PROCESSING
+  RESULT_ENTERED
+  VALIDATED
+  VERIFIED
+  RELEASED
+  CANCELLED
+}
+
 model LabOrder {
   id             String               @id @default(uuid())
   orderNumber    String               @unique
   patientId      String
   prescriptionId String?
   facilityId     String
-  status         String               @default("ORDERED") // ORDERED, SCHEDULED, COLLECTED, RECEIVED, PROCESSING, RESULT_ENTERED, VALIDATED, VERIFIED, RELEASED, CANCELLED
-  priority       String               @default("ROUTINE") // ROUTINE, URGENT, STAT
-  totalAmount    Float                @default(0.0)
+  status         OrderStatus          @default(ORDERED)
+  priority       OrderPriority        @default(ROUTINE)
+  totalAmount    Decimal              @db.Decimal(10, 2)
   isPaid         Boolean              @default(false)
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
@@ -344,7 +405,7 @@ model LabOrder {
 model OrderStatusHistory {
   id          String      @id @default(uuid())
   orderId     String
-  status      String
+  status      OrderStatus
   changedById String
   reason      String?
   timestamp   DateTime    @default(now())
@@ -356,18 +417,28 @@ model LabOrderItem {
   id            String      @id @default(uuid())
   orderId       String
   testCatalogId String
-  price         Float       @default(350.0)
+  price         Decimal     @db.Decimal(10, 2)
 
   order         LabOrder    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   testCatalog   TestCatalog @relation(fields: [testCatalogId], references: [id])
+}
+
+enum SampleStatus {
+  CREATED
+  COLLECTED
+  RECEIVED
+  ACCEPTED
+  PROCESSING
+  COMPLETED
+  REJECTED
 }
 
 model Sample {
   id              String        @id @default(uuid())
   barcode         String        @unique
   orderId         String
-  specimenType    String        @default("WHOLE_BLOOD")
-  status          String        @default("CREATED") // CREATED, COLLECTED, RECEIVED, ACCEPTED, PROCESSING, COMPLETED, REJECTED
+  specimenType    SpecimenType
+  status          SampleStatus  @default(CREATED)
   collectedAt     DateTime?
   collectedById   String?
   receivedAt      DateTime?
@@ -387,7 +458,7 @@ model Sample {
 model SampleEvent {
   id        String       @id @default(uuid())
   sampleId  String
-  status    String
+  status    SampleStatus
   actorId   String
   note      String?
   timestamp DateTime     @default(now())
@@ -399,10 +470,18 @@ model SampleEvent {
 // 7. RESULTS, AMENDMENTS & REPORT IMMUTABILITY
 // ==========================================
 
+enum ResultStatus {
+  DRAFT
+  ENTERED
+  VALIDATED
+  VERIFIED
+  AMENDED
+}
+
 model ResultRecord {
   id             String            @id @default(uuid())
   orderId        String
-  status         String            @default("DRAFT") // DRAFT, ENTERED, VALIDATED, VERIFIED, AMENDED
+  status         ResultStatus      @default(DRAFT)
   currentVersion Int               @default(1)
   verifiedById   String?
   verifiedAt     DateTime?
@@ -431,6 +510,14 @@ model ResultVersion {
   @@unique([resultRecordId, versionNumber])
 }
 
+enum ParameterFlag {
+  NORMAL
+  LOW
+  HIGH
+  CRITICAL_LOW
+  CRITICAL_HIGH
+}
+
 model ResultParameter {
   id              String         @id @default(uuid())
   resultRecordId  String
@@ -438,7 +525,7 @@ model ResultParameter {
   parameterId     String
   numericValue    Float?
   stringValue     String?
-  flag            String         @default("NORMAL") // NORMAL, LOW, HIGH, CRITICAL_LOW, CRITICAL_HIGH
+  flag            ParameterFlag  @default(NORMAL)
   notes           String?
 
   resultRecord    ResultRecord   @relation(fields: [resultRecordId], references: [id], onDelete: Cascade)
@@ -485,14 +572,21 @@ model ReportVersion {
 // 8. BILLING, INVOICES & PAYMENTS
 // ==========================================
 
+enum InvoiceStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
 model Invoice {
   id            String        @id @default(uuid())
   invoiceNumber String        @unique
   patientId     String
   orderId       String
-  totalAmount   Float         @default(0.0)
-  paidAmount    Float         @default(0.0)
-  status        String        @default("UNPAID") // UNPAID, PARTIALLY_PAID, PAID, VOID
+  totalAmount   Decimal       @db.Decimal(10, 2)
+  paidAmount    Decimal       @default(0) @db.Decimal(10, 2)
+  status        InvoiceStatus @default(UNPAID)
   createdAt     DateTime      @default(now())
 
   patient       Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
@@ -503,8 +597,8 @@ model Invoice {
 model Payment {
   id             String   @id @default(uuid())
   invoiceId      String
-  amount         Float    @default(0.0)
-  paymentMethod  String   // UPI, CREDIT_CARD, CASH, INSURANCE
+  amount         Decimal  @db.Decimal(10, 2)
+  paymentMethod  String
   transactionRef String?
   paidAt         DateTime @default(now())
 
@@ -515,6 +609,12 @@ model Payment {
 // 9. PROVENANCE-BACKED REVIEWS & AUDIT LOGS
 // ==========================================
 
+enum ReviewStatus {
+  PENDING_MODERATION
+  PUBLISHED
+  REJECTED
+}
+
 model Review {
   id            String       @id @default(uuid())
   patientId     String
@@ -523,7 +623,7 @@ model Review {
   rating        Int
   comment       String
   verified      Boolean      @default(false)
-  status        String       @default("PENDING_MODERATION") // PENDING_MODERATION, PUBLISHED, REJECTED
+  status        ReviewStatus @default(PENDING_MODERATION)
   moderatedAt   DateTime?
   moderatedById String?
   createdAt     DateTime     @default(now())
@@ -544,7 +644,7 @@ model AuditLog {
   entityId   String
   ipAddress  String?
   userAgent  String?
-  metadata   String?
+  metadata   Json?
   timestamp  DateTime @default(now())
 
   actor      User?    @relation("UserAuditLogs", fields: [actorId], references: [id])
@@ -559,10 +659,18 @@ model AuditLog {
 // 10. NOTIFICATIONS & PERSISTENT MESSAGING
 // ==========================================
 
+enum NotificationType {
+  CRITICAL_LAB_ALERT
+  REPORT_RELEASED
+  APPOINTMENT_REMINDER
+  SAMPLE_COLLECTED
+  SYSTEM_NOTICE
+}
+
 model Notification {
   id        String           @id @default(uuid())
   userId    String
-  type      String           @default("SYSTEM_NOTICE")
+  type      NotificationType
   title     String
   message   String
   link      String?

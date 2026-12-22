@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: ['main', 'phase-*', 'fix/*']
+  pull_request:
+    branches: ['main']
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: labsmart_ci
+          POSTGRES_USER: labsmart_user
+          POSTGRES_PASSWORD: ci_postgres_password_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U labsmart_user -d labsmart_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://labsmart_user:ci_postgres_password_only@127.0.0.1:5432/labsmart_ci?schema=public
+      JWT_ACCESS_SECRET: ci_access_secret_value_not_for_production_1234567890
+      JWT_REFRESH_SECRET: ci_refresh_secret_value_not_for_production_0987654321
+      REDIS_URL: ''
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix backend ci
+          npm --prefix doctor-dashboard ci
+          npm --prefix lab-portal ci
+          npm --prefix patient-portal ci
+
+      - name: Generate Prisma client
+        run: npm --prefix backend run prisma:generate
+
+      - name: Type-check backend and Prisma scripts
+        run: npm --prefix backend run typecheck
+
+      - name: Lint portals
+        run: npm run lint:all
+
+      - name: Run root tests
+        run: npm test
+
+      - name: Run backend tests
+        run: npm --prefix backend test
+
+      - name: Build backend
+        run: npm --prefix backend run build
+
+      - name: Build all portals
+        run: npm run build:all
+
+      - name: Deploy migrations against PostgreSQL
+        run: npm --prefix backend run prisma:deploy
+
+      - name: Verify seed refuses production
+        run: |
+          if NODE_ENV=production npm --prefix backend run prisma:seed; then
+            echo "ERROR: seed should have refused NODE_ENV=production"
+            exit 1
+          fi
+
+      - name: Run dev seed against PostgreSQL
+        run: npm --prefix backend run prisma:seed
+
+      - name: Bootstrap initial admin against PostgreSQL
+        env:
+          ADMIN_EMAIL: ci-admin@example.com
+          ADMIN_PASSWORD: CiOnlyStrongPassword_2026!
+        run: npm --prefix backend run prisma:bootstrap
+
+      - name: Build backend Docker image
+        run: docker build -t labsmart-backend:ci ./backend
