@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { IS_DEMO_MODE, API_BASE_URL } from '../config/env';
 import { TEST_CATALOG } from './clinicalData';
+import { mapOrderToSample } from './sampleMapper';
 
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
@@ -79,29 +80,11 @@ export const labApi = {
     }
   },
 
-  // Accession & Samples mapped from authentic backend orders
+  // Accession & Samples mapped from authentic backend orders (no fabricated clinical data)
   getSamples: async () => {
     try {
       const orders = await labApi.getOrders();
-      return orders.map((ord) => ({
-        id: `SMP-${ord.id}`,
-        accessionNumber: `ACC-2026-0${ord.id}`,
-        patientId: ord.patientId || 3,
-        patientName: ord.patientName || (ord.patientId === 4 ? 'Jane Roe' : 'John Doe'),
-        age: 45,
-        gender: 'Male',
-        testPanel: Array.isArray(ord.tests) ? ord.tests.join(', ') : 'Diagnostic Panel',
-        specimen: 'Serum / Whole Blood',
-        collectionTime: ord.createdAt ? new Date(ord.createdAt).toLocaleString() : 'Recent',
-        status: ord.status === 'UPLOADED' || ord.status === 'COMPLETED' ? 'VERIFIED' : 'AWAITING_REVIEW',
-        lifecycle: ord.status === 'UPLOADED' ? 'RELEASED' : 'PROCESSING',
-        priority: 'Routine',
-        resultsEntered: true,
-        reportUrl: ord.reportUrl,
-        results: [
-          { parameter: 'Diagnostic Marker', value: 14.2, unit: 'g/dL', refRange: '13.0 - 17.0', status: 'NORMAL' },
-        ],
-      }));
+      return orders.map(mapOrderToSample);
     } catch (err) {
       if (IS_DEMO_MODE) return DEMO_SAMPLES;
       throw err;

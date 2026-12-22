@@ -63,9 +63,9 @@ export default function ResultEntry() {
   const currentSample = samples.find((s) => s.id === selectedSampleId);
 
   // Match test panel in catalog
+  const panelText = currentSample?.testPanel?.toLowerCase() || '';
   const currentPanel = catalog.find(
-    (p) => currentSample && currentSample.testPanel.toLowerCase().includes(p.category.toLowerCase()) ||
-           currentSample && currentSample.testPanel.toLowerCase().includes(p.id.toLowerCase())
+    (p) => panelText && (panelText.includes(p.category.toLowerCase()) || panelText.includes(p.id.toLowerCase()))
   ) || catalog[0]; // fallback to CBC if not matched
 
   const handleInputChange = (paramName, val) => {
@@ -175,7 +175,7 @@ export default function ResultEntry() {
             >
               {samples.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.id} ({s.accessionNumber}) — {s.patientName} [{s.testPanel}]
+                  {s.id} ({s.accessionNumber || 'No order number'}) — {s.patientName || 'Unknown patient'} [{s.testPanel || 'No panel'}]
                 </option>
               ))}
             </select>
@@ -186,21 +186,21 @@ export default function ResultEntry() {
               <div>
                 <span className="text-slate-400 block uppercase text-[10px]">Patient Record</span>
                 <span className="font-bold text-slate-900 dark:text-white block mt-0.5">
-                  {currentSample.patientName}
+                  {currentSample.patientName || 'Unknown patient'}
                 </span>
                 <span className="text-slate-500">
-                  {currentSample.age}y / {currentSample.gender} • ID #{currentSample.patientId}
+                  {currentSample.age != null ? `${currentSample.age}y` : '—'} / {currentSample.gender || '—'} • ID #{currentSample.patientId ?? '—'}
                 </span>
               </div>
 
               <div>
                 <span className="text-slate-400 block uppercase text-[10px]">Tube & Priority</span>
                 <span className="text-slate-700 dark:text-slate-300 block mt-0.5">
-                  {currentSample.specimen}
+                  {currentSample.specimen || 'Not recorded'}
                 </span>
                 <div className="mt-1 flex items-center gap-1.5">
-                  <StatusBadge status={currentSample.priority} />
-                  <StatusBadge status={currentSample.status} />
+                  {currentSample.priority && <StatusBadge status={currentSample.priority} />}
+                  {currentSample.status && <StatusBadge status={currentSample.status} />}
                 </div>
               </div>
             </>

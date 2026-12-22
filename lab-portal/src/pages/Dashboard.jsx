@@ -37,7 +37,9 @@ export default function Dashboard() {
     }
   };
 
-  const pendingSamples = samples.filter((s) => s.status === 'PROCESSING' || s.status === 'RECEIVED');
+  const pendingSamples = samples.filter(
+    (s) => s.status === 'ORDERED' || s.status === 'SCHEDULED' || s.status === 'COLLECTED' || s.status === 'PROCESSING' || s.status === 'RECEIVED'
+  );
   const criticalAwaiting = samples.filter((s) => s.status === 'CRITICAL' || s.status === 'AWAITING_REVIEW');
   const verifiedCount = samples.filter((s) => s.status === 'VERIFIED').length;
 

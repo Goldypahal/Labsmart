@@ -107,26 +107,28 @@ export default function Reports() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200/80 dark:border-slate-800">
                 <div>
                   <span className="text-slate-400 text-[10px] block uppercase">Patient Name</span>
-                  <span className="font-bold text-slate-900 dark:text-white">{selectedSample.patientName}</span>
+                  <span className="font-bold text-slate-900 dark:text-white">{selectedSample.patientName || 'Unknown patient'}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 text-[10px] block uppercase">Age / Gender</span>
-                  <span className="font-medium text-slate-700 dark:text-slate-300">{selectedSample.age} Yrs / {selectedSample.gender}</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {selectedSample.age != null ? `${selectedSample.age} Yrs` : '—'} / {selectedSample.gender || '—'}
+                  </span>
                 </div>
                 <div>
                   <span className="text-slate-400 text-[10px] block uppercase">Sample Barcode</span>
-                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{selectedSample.accessionNumber}</span>
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">{selectedSample.accessionNumber || '—'}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 text-[10px] block uppercase">Collection Date</span>
-                  <span className="font-mono text-slate-700 dark:text-slate-300">{selectedSample.collectionTime}</span>
+                  <span className="font-mono text-slate-700 dark:text-slate-300">{selectedSample.collectionTime || '—'}</span>
                 </div>
               </div>
 
               {/* Parameter Table */}
               <div>
                 <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-2 pb-1 border-b border-slate-100 dark:border-slate-800">
-                  DEPARTMENT OF {selectedSample.testPanel.toUpperCase()}
+                  DEPARTMENT OF {(selectedSample.testPanel || 'UNSPECIFIED PANEL').toUpperCase()}
                 </h4>
                 <table className="w-full text-xs text-left">
                   <thead className="text-[11px] text-slate-500 uppercase border-b border-slate-200 dark:border-slate-800">

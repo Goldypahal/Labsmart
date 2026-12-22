@@ -75,7 +75,7 @@ export default function Orders() {
         <div>
           <span className="font-mono font-bold text-slate-900 dark:text-white block">{val}</span>
           <span className="text-[11px] text-teal-600 font-mono flex items-center gap-1">
-            <QrCode className="w-3 h-3" /> {s.accessionNumber}
+            <QrCode className="w-3 h-3" /> {s.accessionNumber || '—'}
           </span>
         </div>
       ),
@@ -85,20 +85,22 @@ export default function Orders() {
       label: 'Patient',
       render: (val, s) => (
         <div>
-          <span className="font-semibold text-slate-900 dark:text-white block">{val}</span>
-          <span className="text-[11px] text-slate-400">ID #{s.patientId} • {s.age}y / {s.gender}</span>
+          <span className="font-semibold text-slate-900 dark:text-white block">{val || 'Unknown patient'}</span>
+          <span className="text-[11px] text-slate-400">
+            ID #{s.patientId ?? '—'} • {s.age != null ? `${s.age}y` : '—'} / {s.gender || '—'}
+          </span>
         </div>
       ),
     },
     {
       key: 'testPanel',
       label: 'Ordered Panel',
-      render: (val) => <span className="font-medium text-xs text-slate-800 dark:text-slate-200">{val}</span>,
+      render: (val) => <span className="font-medium text-xs text-slate-800 dark:text-slate-200">{val || '—'}</span>,
     },
     {
       key: 'specimen',
       label: 'Specimen Tube',
-      render: (val) => <span className="text-xs text-slate-600 dark:text-slate-400">{val}</span>,
+      render: (val) => <span className="text-xs text-slate-600 dark:text-slate-400">{val || 'Not recorded'}</span>,
     },
     {
       key: 'priority',
@@ -111,7 +113,7 @@ export default function Orders() {
               : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
           }`}
         >
-          {val}
+          {val || '—'}
         </span>
       ),
     },
