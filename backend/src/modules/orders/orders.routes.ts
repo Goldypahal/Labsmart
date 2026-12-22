@@ -2,18 +2,15 @@ import { Router } from 'express';
 import { ordersController } from './orders.controller.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { requireRole } from '../../middleware/authorize.js';
-
-// Staff roles allowed to move an order through the lab workflow (interim, until the
-// full permission matrix lands in T-016).
-const LAB_STAFF = ['SUPER_ADMIN', 'LAB_ADMIN', 'LAB_SUPERVISOR', 'LAB_TECHNICIAN', 'RECEPTIONIST'];
+import { auditAction } from '../../middleware/audit.js';
+import { ORDER_READ_ROLES, ORDER_STATUS_UPDATE_ROLES } from '../../config/permissions.js';
 
 export const ordersRouter = Router();
 
-ordersRouter.get('/', authenticate, ordersController.list);
-ordersRouter.get('/:id', authenticate, ordersController.getById);
-ordersRouter.patch('/:id/status', authenticate, requireRole(...LAB_STAFF), ordersController.updateStatus);
-ordersRouter.put('/:id/status', authenticate, requireRole(...LAB_STAFF), ordersController.updateStatus);
+ordersRouter.get('/', authenticate, requireRole(...ORDER_READ_ROLES), auditAction('PHI_ORDER_LIST', 'LabOrder'), ordersController.list);
+ordersRouter.get('/:id', authenticate, requireRole(...ORDER_READ_ROLES), auditAction('PHI_ORDER_READ', 'LabOrder', (req) => String(req.params.id)), ordersController.getById);
+ordersRouter.patch('/:id/status', authenticate, requireRole(...ORDER_STATUS_UPDATE_ROLES), auditAction('PHI_ORDER_STATUS_UPDATE', 'LabOrder', (req) => String(req.params.id)), ordersController.updateStatus);
+ordersRouter.put('/:id/status', authenticate, requireRole(...ORDER_STATUS_UPDATE_ROLES), auditAction('PHI_ORDER_STATUS_UPDATE', 'LabOrder', (req) => String(req.params.id)), ordersController.updateStatus);
 
-// The former PATCH/PUT /:id/upload-report route was removed (M0, T-002): it let any
-// logged-in user release a report for any order without authorization. Report
-// release returns with the authorization workflow (T-039) and PDF rendering (T-040).
+// The former PATCH/PUT /:id/upload-report route remains removed (M0, T-002).
+// Report release goes through the pathologist authorization workflow in Phase 2.

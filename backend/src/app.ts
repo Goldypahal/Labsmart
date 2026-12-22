@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import { ENV } from './config/env.js';
 import { v1Router } from './routes/v1/index.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { securityHeaders } from './middleware/security.js';
 import { authController } from './modules/auth/auth.controller.js';
 import { patientsRouter } from './modules/patients/patients.routes.js';
 import { prescriptionsRouter } from './modules/prescriptions/prescriptions.routes.js';
@@ -13,6 +14,7 @@ import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 export const app = express();
 
 app.disable('x-powered-by');
+app.use(securityHeaders);
 
 const allowedOrigins = ENV.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 

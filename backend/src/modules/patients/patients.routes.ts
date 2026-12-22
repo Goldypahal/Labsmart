@@ -2,12 +2,22 @@ import { Router } from 'express';
 import { patientsController } from './patients.controller.js';
 import { authenticate } from '../../middleware/authenticate.js';
 import { requireRole } from '../../middleware/authorize.js';
-
-// Interim (M0): patient accounts may not list all patients. Doctors still see the
-// full list until referrer scoping lands (T-017).
-const STAFF_AND_DOCTORS = ['SUPER_ADMIN', 'LAB_ADMIN', 'LAB_SUPERVISOR', 'LAB_TECHNICIAN', 'RECEPTIONIST', 'BILLING', 'DOCTOR', 'NURSE', 'HOSPITAL_ADMIN'];
+import { auditAction } from '../../middleware/audit.js';
+import { PATIENT_LIST_ROLES, PATIENT_READ_ROLES } from '../../config/permissions.js';
 
 export const patientsRouter = Router();
 
-patientsRouter.get('/', authenticate, requireRole(...STAFF_AND_DOCTORS), patientsController.list);
-patientsRouter.get('/:id', authenticate, patientsController.getById);
+patientsRouter.get(
+  '/',
+  authenticate,
+  requireRole(...PATIENT_LIST_ROLES),
+  auditAction('PHI_PATIENT_LIST', 'Patient'),
+  patientsController.list
+);
+patientsRouter.get(
+  '/:id',
+  authenticate,
+  requireRole(...PATIENT_READ_ROLES),
+  auditAction('PHI_PATIENT_READ', 'Patient', (req) => String(req.params.id)),
+  patientsController.getById
+);

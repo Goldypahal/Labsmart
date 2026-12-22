@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
+import { hasAnyRole, LAB_STAFF_ROLES, ROLES } from '../../config/permissions.js';
 // Order Lifecycle State Machine: Valid Next States Map
 export const OrderStatus = {
   ORDERED: 'ORDERED',
@@ -48,12 +49,37 @@ const updateStatusSchema = z.object({
 
 export const ordersController = {
   list: async (req: Request, res: Response): Promise<void> => {
+    const roles = req.user?.roles?.length ? req.user.roles : req.user?.role ? [req.user.role] : [];
+    const isStaff = hasAnyRole(roles, LAB_STAFF_ROLES);
     let whereClause: any = {};
 
-    if (req.user?.roles?.includes('PATIENT') && !req.user?.roles?.includes('DOCTOR') && !req.user?.roles?.includes('LAB_ADMIN')) {
-      const patient = await prisma.patient.findUnique({ where: { userId: req.user.id } });
-      // A patient account with no linked patient record sees nothing (previously it saw every order).
-      whereClause.patientId = patient ? patient.id : '__none__';
+    if (!isStaff) {
+      const orConditions: any[] = [];
+      if (roles.includes(ROLES.DOCTOR)) {
+        const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id } });
+        if (doctor) {
+          orConditions.push({ prescription: { doctorId: doctor.id } });
+          orConditions.push({ patient: { appointments: { some: { doctorId: doctor.id } } } });
+        }
+      }
+      if (roles.includes(ROLES.PATIENT)) {
+        const patient = await prisma.patient.findUnique({ where: { userId: req.user!.id } });
+        if (patient) {
+          orConditions.push({ patientId: patient.id });
+        }
+      }
+      if (!roles.includes(ROLES.DOCTOR) && !roles.includes(ROLES.PATIENT)) {
+        res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN_ROLE', message: 'Access denied: insufficient role privileges.' },
+        });
+        return;
+      }
+      if (orConditions.length === 0) {
+        res.json([]);
+        return;
+      }
+      whereClause = orConditions.length === 1 ? orConditions[0] : { OR: orConditions };
     }
 
     const orders = await prisma.labOrder.findMany({
@@ -101,13 +127,14 @@ export const ordersController = {
 
   getById: async (req: Request, res: Response): Promise<void> => {
     const id = String(req.params.id);
+    const roles = req.user?.roles?.length ? req.user.roles : req.user?.role ? [req.user.role] : [];
 
     const order = await prisma.labOrder.findFirst({
       where: {
         OR: [{ id }, { orderNumber: id }],
       },
       include: {
-        patient: true,
+        patient: { include: { appointments: true } },
         prescription: { include: { items: true } },
         items: { include: { testCatalog: true } },
         results: { include: { parameters: true } },
@@ -117,14 +144,31 @@ export const ordersController = {
       },
     });
 
-    const isPatientOnly =
-      req.user?.roles?.includes('PATIENT') &&
-      !req.user?.roles?.some((r) => ['DOCTOR', 'LAB_ADMIN', 'LAB_SUPERVISOR', 'LAB_TECHNICIAN', 'RECEPTIONIST', 'SUPER_ADMIN'].includes(r));
-
-    // Interim ownership check (full scoping in T-017): patients only see their own orders.
-    if (!order || (isPatientOnly && order.patient?.userId !== req.user?.id)) {
+    if (!order) {
       res.status(404).json({ success: false, error: { message: 'Lab order not found' } });
       return;
+    }
+
+    const isStaff = hasAnyRole(roles, LAB_STAFF_ROLES);
+    if (!isStaff) {
+      const isPatientOwner = roles.includes(ROLES.PATIENT) && order.patient?.userId === req.user!.id;
+      let isTreatingDoctor = false;
+      if (roles.includes(ROLES.DOCTOR)) {
+        const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id } });
+        if (doctor) {
+          const orderedByDoc = order.prescription?.doctorId === doctor.id;
+          const treatedByDoc = order.patient?.appointments?.some((a) => a.doctorId === doctor.id) ?? false;
+          isTreatingDoctor = orderedByDoc || treatedByDoc;
+        }
+      }
+
+      if (!isPatientOwner && !isTreatingDoctor) {
+        res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN_PHI_ACCESS', message: 'You are not authorized to view this lab order.' },
+        });
+        return;
+      }
     }
 
     res.json({ success: true, data: order });

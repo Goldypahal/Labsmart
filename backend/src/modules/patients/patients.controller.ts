@@ -1,9 +1,47 @@
 import { Request, Response } from 'express';
+import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
+import { hasAnyRole, LAB_STAFF_ROLES, ROLES } from '../../config/permissions.js';
+
+const patientIdParamSchema = z.object({
+  id: z.string().trim().min(1),
+});
+
+function getUserRoles(req: Request): string[] {
+  return req.user?.roles?.length ? req.user.roles : req.user?.role ? [req.user.role] : [];
+}
 
 export const patientsController = {
   list: async (req: Request, res: Response): Promise<void> => {
+    const roles = getUserRoles(req);
+    const isStaff = hasAnyRole(roles, [...LAB_STAFF_ROLES, ROLES.HOSPITAL_ADMIN]);
+    let whereClause: any = {};
+
+    if (!isStaff) {
+      if (roles.includes(ROLES.DOCTOR)) {
+        const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id } });
+        if (!doctor) {
+          res.json([]);
+          return;
+        }
+        // Scope doctors strictly to patients they referred or treat
+        whereClause = {
+          OR: [
+            { prescriptions: { some: { doctorId: doctor.id } } },
+            { appointments: { some: { doctorId: doctor.id } } },
+          ],
+        };
+      } else {
+        res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN_ROLE', message: 'Access denied: insufficient role privileges.' },
+        });
+        return;
+      }
+    }
+
     const patients = await prisma.patient.findMany({
+      where: whereClause,
       include: {
         user: { select: { email: true, phoneNumber: true } },
       },
@@ -25,8 +63,8 @@ export const patientsController = {
         age: calculatedAge,
         gender: p.gender,
         bloodGroup: p.bloodGroup,
-        phone: p.user?.phoneNumber || '+1234567890',
-        email: p.user?.email,
+        phone: p.user?.phoneNumber || null,
+        email: p.user?.email || null,
         mrn: p.mrn,
         abhaId: p.abhaId,
         allergies: p.allergies,
@@ -40,7 +78,8 @@ export const patientsController = {
   },
 
   getById: async (req: Request, res: Response): Promise<void> => {
-    const id = String(req.params.id);
+    const { id } = patientIdParamSchema.parse(req.params);
+    const roles = getUserRoles(req);
 
     const patient = await prisma.patient.findFirst({
       where: {
@@ -49,6 +88,7 @@ export const patientsController = {
       include: {
         user: { select: { email: true, phoneNumber: true } },
         prescriptions: { include: { items: true } },
+        appointments: true,
         labOrders: { include: { items: { include: { testCatalog: true } } } },
       },
     });
@@ -61,11 +101,24 @@ export const patientsController = {
       return;
     }
 
-    if (req.user?.roles?.includes('PATIENT') && !req.user?.roles?.includes('DOCTOR')) {
-      if (patient.userId !== req.user.id) {
+    const isStaff = hasAnyRole(roles, [...LAB_STAFF_ROLES, ROLES.HOSPITAL_ADMIN]);
+    if (!isStaff) {
+      const isOwner = roles.includes(ROLES.PATIENT) && patient.userId === req.user!.id;
+      let isTreatingDoctor = false;
+
+      if (roles.includes(ROLES.DOCTOR)) {
+        const doctor = await prisma.doctor.findUnique({ where: { userId: req.user!.id } });
+        if (doctor) {
+          const hasRx = patient.prescriptions?.some((rx) => rx.doctorId === doctor.id) ?? false;
+          const hasAppt = patient.appointments?.some((a) => a.doctorId === doctor.id) ?? false;
+          isTreatingDoctor = hasRx || hasAppt;
+        }
+      }
+
+      if (!isOwner && !isTreatingDoctor) {
         res.status(403).json({
           success: false,
-          error: { code: 'FORBIDDEN_PHI_ACCESS', message: 'You are not authorized to view other patient records.' },
+          error: { code: 'FORBIDDEN_PHI_ACCESS', message: 'You are not authorized to view this patient record.' },
         });
         return;
       }
