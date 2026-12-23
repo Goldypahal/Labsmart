@@ -7,6 +7,7 @@ import { ORDER_READ_ROLES, ORDER_STATUS_UPDATE_ROLES } from '../../config/permis
 
 export const ordersRouter = Router();
 
+ordersRouter.post('/', authenticate, requireRole(...ORDER_STATUS_UPDATE_ROLES), auditAction('PHI_ORDER_CREATE', 'LabOrder'), ordersController.create);
 ordersRouter.get('/', authenticate, requireRole(...ORDER_READ_ROLES), auditAction('PHI_ORDER_LIST', 'LabOrder'), ordersController.list);
 ordersRouter.get('/:id', authenticate, requireRole(...ORDER_READ_ROLES), auditAction('PHI_ORDER_READ', 'LabOrder', (req) => String(req.params.id)), ordersController.getById);
 ordersRouter.patch('/:id/status', authenticate, requireRole(...ORDER_STATUS_UPDATE_ROLES), auditAction('PHI_ORDER_STATUS_UPDATE', 'LabOrder', (req) => String(req.params.id)), ordersController.updateStatus);

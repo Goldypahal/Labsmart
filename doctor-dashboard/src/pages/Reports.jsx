@@ -240,7 +240,7 @@ export default function Reports() {
                       {activeReport.criticalAcknowledged ? (
                         <div>
                           <span className="font-bold block">STAT Critical Result Acknowledged</span>
-                          <span className="text-[11px]">Reviewed and acknowledged by Dr. Smith.</span>
+                          <span className="text-[11px]">Reviewed and acknowledged by {activeReport.acknowledgedBy || 'the reviewing clinician'}.</span>
                         </div>
                       ) : (
                         <div>

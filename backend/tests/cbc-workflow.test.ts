@@ -285,7 +285,7 @@ describe('Phase 2 CBC end-to-end workflow', () => {
       409
     );
 
-    // Amend with reason and re-release v2
+    // Amend with reason, re-authorize, and re-release v2
     const amend = await req('/api/v1/orders/ord-cbc/results/amend', {
       method: 'POST',
       token: tokens.pathologist,
@@ -297,6 +297,12 @@ describe('Phase 2 CBC end-to-end workflow', () => {
     assert.equal(amend.status, 200);
     assert.equal(amend.body.data.status, 'AMENDED');
     assert.equal(amend.body.data.currentVersion, 2);
+
+    const reAuth = await req('/api/v1/orders/ord-cbc/results/authorize', {
+      method: 'POST',
+      token: tokens.pathologist,
+    });
+    assert.equal(reAuth.status, 200);
 
     const relV2 = await req('/api/v1/orders/ord-cbc/reports/release', {
       method: 'POST',

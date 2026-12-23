@@ -2,6 +2,13 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import { hasAnyRole, LAB_STAFF_ROLES, ROLES } from '../../config/permissions.js';
+import { nextOrderNumber } from '../../utils/order-number.js';
+
+const createOrderSchema = z.object({
+  patientId: z.string().trim().min(1),
+  tests: z.array(z.string().trim().min(1)).min(1).max(30),
+  priority: z.enum(['ROUTINE', 'URGENT', 'STAT']).optional().default('ROUTINE'),
+});
 // Order Lifecycle State Machine: Valid Next States Map
 export const OrderStatus = {
   ORDERED: 'ORDERED',
@@ -48,6 +55,75 @@ const updateStatusSchema = z.object({
 });
 
 export const ordersController = {
+  create: async (req: Request, res: Response): Promise<void> => {
+    const { patientId, tests, priority } = createOrderSchema.parse(req.body);
+
+    const patient = await prisma.patient.findFirst({
+      where: { OR: [{ id: patientId }, { mrn: patientId }, { userId: patientId }] },
+    });
+    if (!patient) {
+      res.status(400).json({ success: false, error: { code: 'PATIENT_NOT_FOUND', message: 'Valid patient not found.' } });
+      return;
+    }
+
+    const facility = await prisma.facility.findFirst();
+    if (!facility) {
+      res.status(400).json({ success: false, error: { code: 'FACILITY_NOT_CONFIGURED', message: 'No facility configured.' } });
+      return;
+    }
+
+    const catalog = await prisma.testCatalog.findMany({
+      where: { isActive: true, OR: [{ id: { in: tests } }, { code: { in: tests } }, { name: { in: tests } }] },
+    });
+    const byKey = new Map<string, any>();
+    for (const c of catalog) {
+      byKey.set(c.id.toLowerCase(), c);
+      byKey.set(c.code.toLowerCase(), c);
+      byKey.set(c.name.toLowerCase(), c);
+    }
+
+    const missing: string[] = [];
+    const items: Array<{ testCatalogId: string; price: number }> = [];
+    let totalAmount = 0;
+    for (const t of tests) {
+      const m = byKey.get(t.toLowerCase());
+      if (!m) {
+        missing.push(t);
+        continue;
+      }
+      totalAmount += Number(m.basePrice);
+      items.push({ testCatalogId: m.id, price: Number(m.basePrice) });
+    }
+    if (missing.length > 0) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'UNKNOWN_TEST', message: `Unknown or inactive test(s): ${missing.join(', ')}`, unknownTests: missing },
+      });
+      return;
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const orderNumber = await nextOrderNumber(tx);
+      return tx.labOrder.create({
+        data: {
+          orderNumber,
+          patientId: patient.id,
+          facilityId: facility.id,
+          status: 'ORDERED',
+          priority,
+          totalAmount,
+          items: { create: items },
+          statusHistory: {
+            create: { status: 'ORDERED', changedById: req.user!.id, reason: 'Order created at laboratory intake' },
+          },
+        },
+        include: { items: { include: { testCatalog: true } }, patient: true },
+      });
+    });
+
+    res.status(201).json({ success: true, data: created });
+  },
+
   list: async (req: Request, res: Response): Promise<void> => {
     const roles = req.user?.roles?.length ? req.user.roles : req.user?.role ? [req.user.role] : [];
     const isStaff = hasAnyRole(roles, LAB_STAFF_ROLES);
