@@ -163,7 +163,8 @@ export const ordersController = {
       include: {
         patient: true,
         prescription: { include: { items: true } },
-        items: { include: { testCatalog: true } },
+        items: { include: { testCatalog: { include: { parameters: true } } } },
+        results: { include: { parameters: { include: { parameter: true } }, versions: true } },
         reports: true,
         samples: true,
         statusHistory: { orderBy: { timestamp: 'desc' } },
@@ -172,26 +173,62 @@ export const ordersController = {
     });
 
     const formatted = orders.map((o) => {
-      const tests = o.prescription?.items.map((i) => i.testName) ||
-        o.items.map((i) => i.testCatalog.name) || ['Diagnostic Panel'];
+      const tests =
+        o.items.length > 0
+          ? o.items.map((i) => i.testCatalog.name)
+          : o.prescription?.items.map((i) => i.testName) || [];
+      const testCodes = o.items.map((i) => i.testCatalog.code);
+      const latestResult = o.results?.[0];
+      const currentVersion = latestResult?.versions?.find((v) => v.versionNumber === latestResult.currentVersion);
+      const currentParams = (latestResult?.parameters || []).filter((p) =>
+        currentVersion ? p.resultVersionId === currentVersion.id : true
+      );
 
-      const reportUrl = o.reports[0] ? `/api/v1/reports/${o.reports[0].reportNumber}/download` : null;
+      const reportNumber = o.reports[0]?.reportNumber || null;
+      const reportUrl = reportNumber ? `/api/v1/reports/${reportNumber}/download` : null;
 
       return {
         id: o.id,
         orderNumber: o.orderNumber,
         prescriptionId: o.prescriptionId,
-        labId: 2,
         patientId: o.patientId,
         patientName: `${o.patient.firstName} ${o.patient.lastName}`,
         age: new Date().getFullYear() - o.patient.dateOfBirth.getFullYear(),
         gender: o.patient.gender,
         tests,
+        testCodes,
+        testCode: testCodes[0] || null,
+        items: o.items.map((i) => ({
+          testCatalogId: i.testCatalogId,
+          code: i.testCatalog.code,
+          name: i.testCatalog.name,
+          specimenType: i.testCatalog.specimenType,
+          parameters: (i.testCatalog.parameters || []).map((p) => ({
+            id: p.id,
+            name: p.name,
+            unit: p.unit,
+          })),
+        })),
+        samples: o.samples.map((s) => ({
+          id: s.id,
+          barcode: s.barcode,
+          status: s.status,
+          specimenType: s.specimenType,
+          rejectionReason: s.rejectionReason,
+        })),
+        results: currentParams.map((p) => ({
+          parameterId: p.parameterId,
+          parameter: p.parameter?.name || p.parameterId,
+          value: p.numericValue !== null ? p.numericValue : p.stringValue,
+          unit: p.parameter?.unit || '',
+          status: p.flag,
+        })),
         status: o.status === 'RELEASED' ? 'UPLOADED' : o.status,
         internalStatus: o.status,
         priority: o.priority,
         totalAmount: Number(o.totalAmount),
         isPaid: o.isPaid,
+        reportNumber,
         reportUrl,
         createdAt: o.createdAt.toISOString(),
         updatedAt: o.updatedAt.toISOString(),

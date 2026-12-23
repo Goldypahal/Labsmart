@@ -28,11 +28,12 @@ export default function ResultEntry() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveError, setSaveError] = useState('');
 
-  const catalog = labApi.getTestCatalog();
+  const [catalog, setCatalog] = useState([]);
 
   useEffect(() => {
-    labApi.getSamples().then((allSamples) => {
+    Promise.all([labApi.getSamples(), labApi.getCatalog().catch(() => [])]).then(([allSamples, cat]) => {
       setSamples(allSamples);
+      setCatalog(cat);
       const chosen = preSelectedSampleId || (allSamples.length > 0 ? allSamples[0].id : '');
       setSelectedSampleId(chosen);
       loadSampleValues(chosen, allSamples);
@@ -86,29 +87,25 @@ export default function ResultEntry() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!currentSample) return;
+    if (!currentSample || !currentPanel) return;
 
     setIsSaving(true);
     try {
-      const formattedResults = currentPanel.parameters.map((p) => {
-        // Never invent a value: a parameter the technician did not enter stays empty (M0 safety fix).
-        const val = values[p.name] !== undefined && values[p.name] !== '' ? values[p.name] : null;
-        const flag = val === null ? null : getFlag(p, val) || 'NORMAL';
+      const payload = (currentPanel.parameters || []).map((p) => {
+        const raw = values[p.name];
+        const trimmed = raw !== undefined && raw !== null ? String(raw).trim() : '';
+        if (!trimmed) {
+          throw new Error(`Enter a value for: ${p.name}`);
+        }
+        const num = Number(trimmed);
         return {
-          parameter: p.name,
-          value: val === null ? null : Number.isNaN(parseFloat(val)) ? val : parseFloat(val),
-          unit: p.unit,
-          refRange: `${p.min} - ${p.max}`,
-          status: flag,
+          parameterId: p.id,
+          ...(Number.isFinite(num) ? { numericValue: num } : { stringValue: trimmed }),
         };
       });
 
-      const missing = formattedResults.filter((r) => r.value === null).map((r) => r.parameter);
-      if (missing.length > 0) {
-        throw new Error(`Enter a value for: ${missing.join(', ')}`);
-      }
       setSaveError('');
-      await labApi.saveTestResults(currentSample.id, formattedResults, technicianNotes);
+      await labApi.enterResults(currentSample.orderId, payload);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {

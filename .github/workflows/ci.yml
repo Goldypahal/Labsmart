@@ -88,5 +88,21 @@ jobs:
           ADMIN_PASSWORD: CiOnlyStrongPassword_2026!
         run: npm --prefix backend run prisma:bootstrap
 
+      - name: Install Playwright Chromium and run E2E UI test
+        env:
+          E2E_ADMIN_EMAIL: ci-admin@example.com
+          E2E_ADMIN_PASSWORD: CiOnlyStrongPassword_2026!
+          VITE_API_URL: http://127.0.0.1:5001/api/v1
+        run: |
+          npx playwright install --with-deps chromium
+          node backend/dist/server.js &
+          API_PID=$!
+          npm --prefix lab-portal run dev -- --host 127.0.0.1 --port 5174 &
+          UI_PID=$!
+          trap 'kill $API_PID $UI_PID 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:5001/ready >/dev/null && break; sleep 1; done
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:5174 >/dev/null && break; sleep 1; done
+          npx playwright test
+
       - name: Build backend Docker image
         run: docker build -t labsmart-backend:ci ./backend

@@ -61,12 +61,25 @@ test('result entry never fills a missing value with a made-up normal value', () 
   assert.ok(!/p\.min\s*\+\s*\(p\.max\s*-\s*p\.min\)\s*\/\s*2/.test(src), 'midpoint fill is back');
 });
 
-test('result saving and report release fail loudly until they are really implemented', () => {
+test('result entry, validation, authorization, and release require backend API confirmation', () => {
   const src = read('lab-portal/src/services/api.js');
-  for (const fn of ['saveTestResults', 'verifyAndReleaseReport', 'updateSampleResults']) {
-    const body = src.slice(src.indexOf(`${fn}:`), src.indexOf(`${fn}:`) + 250);
-    assert.match(body, /throw new Error/, `${fn} must not report fake success`);
+  for (const [fn, endpoint] of [
+    ['enterResults', '/results'],
+    ['validateResults', '/results/validate'],
+    ['authorizeResults', '/results/authorize'],
+    ['releaseReport', '/reports/release'],
+  ]) {
+    const start = src.indexOf(`${fn}:`);
+    assert.ok(start !== -1, `${fn} must exist`);
+    const body = src.slice(start, start + 260);
+    assert.match(body, /apiClient\.post\(/, `${fn} must call the backend API`);
+    assert.match(body, new RegExp(endpoint.replace(/\//g, '\\/')), `${fn} must target ${endpoint}`);
+    assert.match(body, /throw extractError/, `${fn} must surface backend errors and never fake success`);
   }
+  assert.ok(!src.includes('createAccession:'), 'fake local createAccession must not exist');
+  assert.ok(!src.includes('saveTestResults:'), 'unused throwing saveTestResults stub removed');
+  assert.ok(!src.includes('verifyAndReleaseReport:'), 'unused throwing verifyAndReleaseReport stub removed');
+  assert.ok(!src.includes('updateSampleResults:'), 'unused throwing updateSampleResults stub removed');
 });
 
 test('no hardcoded signatory on authorization or report screens (FR-051)', () => {

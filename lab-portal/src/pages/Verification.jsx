@@ -41,7 +41,11 @@ export default function Verification() {
     setIsAuthorizing(true);
     try {
       setAuthError('');
-      await labApi.verifyAndReleaseReport(selectedSample.id);
+      if (selectedSample.lifecycle === 'VALIDATED') {
+        await labApi.authorizeResults(selectedSample.orderId);
+      } else if (selectedSample.lifecycle === 'VERIFIED') {
+        await labApi.releaseReport(selectedSample.orderId);
+      }
       setShowConfirm(false);
       await loadSamples();
       const updated = await labApi.getSampleById(selectedSample.id);
