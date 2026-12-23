@@ -106,6 +106,22 @@ export const labApi = {
     };
   },
 
+  // Authentic workflow APIs (Phase 2+)
+  registerPatient: async (payload) => (await apiClient.post('/patients', payload)).data,
+  createOrder: async (payload) => (await apiClient.post('/orders', payload)).data,
+  collectSample: async (orderId, payload) => (await apiClient.post(`/orders/${orderId}/samples`, payload)).data,
+  receiveSample: async (sampleId) => (await apiClient.patch(`/samples/${sampleId}/receive`)).data,
+  rejectSample: async (sampleId, reason) => (await apiClient.patch(`/samples/${sampleId}/reject`, { reason })).data,
+  enterResults: async (orderId, parameters) => (await apiClient.post(`/orders/${orderId}/results`, { parameters })).data,
+  validateResults: async (orderId) => (await apiClient.post(`/orders/${orderId}/results/validate`)).data,
+  authorizeResults: async (orderId) => (await apiClient.post(`/orders/${orderId}/results/authorize`)).data,
+  amendResults: async (orderId, reason, parameters) =>
+    (await apiClient.post(`/orders/${orderId}/results/amend`, { reason, parameters })).data,
+  releaseReport: async (orderId) => (await apiClient.post(`/orders/${orderId}/reports/release`)).data,
+  downloadReport: async (reportNumber) =>
+    (await apiClient.get(`/reports/${encodeURIComponent(reportNumber)}/download`, { responseType: 'blob' })).data,
+
+  // Legacy stubs kept failing loudly per M0 safety regression guard
   updateSampleResults: async () => {
     throw new Error('Saving results is not available yet in this version. Nothing was saved.');
   },

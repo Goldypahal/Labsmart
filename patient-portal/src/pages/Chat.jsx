@@ -40,7 +40,7 @@ export default function Chat() {
         <div className="space-y-4">
           <div className="h-80 overflow-y-auto space-y-3 p-2 custom-scrollbar text-xs">
             {messages.map((m, idx) => {
-              const isMe = m.sender === 'John Doe';
+              const isMe = false;
               return (
                 <div
                   key={idx}

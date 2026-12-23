@@ -1,11 +1,7 @@
 import axios from 'axios';
-import {
-  TEST_CATALOG,
-  INITIAL_PATIENTS,
-  INITIAL_REPORTS,
-} from './clinicalData';
+import { TEST_CATALOG } from './clinicalData';
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api';
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001/api/v1';
 
 export const apiClient = axios.create({
   baseURL: BASE_URL,
@@ -22,88 +18,6 @@ apiClient.interceptors.request.use((config) => {
   }
   return config;
 });
-
-// Patient identity: John Doe (ID: 3)
-const CURRENT_PATIENT = INITIAL_PATIENTS[0];
-
-let localBookings = [
-  {
-    id: 'BKG-2026-901',
-    testName: 'Complete Blood Count (CBC) with Differential',
-    mode: 'Home Sample Collection',
-    address: CURRENT_PATIENT.address,
-    date: '2026-09-27',
-    slot: '07:30 AM - 08:30 AM',
-    price: 350,
-    status: 'CONFIRMED',
-    phlebotomist: {
-      name: 'Vikas Kumar',
-      phone: '+91 98888 11223',
-      credential: 'Certified Phlebotomist',
-      vaccinationStatus: 'Fully Vaccinated',
-    },
-    timeline: [
-      { title: 'Booking Confirmed', timestamp: '25 Sep, 04:30 PM', status: 'completed', description: 'Order registered and slot reserved.' },
-      { title: 'Phlebotomist Assigned', timestamp: '25 Sep, 05:00 PM', status: 'completed', description: 'Vikas Kumar assigned with sterile collection kit.' },
-      { title: 'Home Sample Collection', timestamp: '27 Sep, 07:30 AM', status: 'in_progress', description: 'Phlebotomist will arrive with cold-chain box.' },
-      { title: 'Central Lab Intake', timestamp: 'Pending', status: 'pending', description: 'Barcode scanning at central pathology.' },
-      { title: 'Analyzer Processing', timestamp: 'Pending', status: 'pending', description: 'Running automated hematology assay.' },
-      { title: 'Report Release', timestamp: 'Pending', status: 'pending', description: 'Verified report available for download.' },
-    ],
-  },
-];
-
-let localNotifications = [
-  {
-    id: 'P-NOTIF-1',
-    title: 'Your Diagnostic Report is Ready',
-    message: 'Your Complete Blood Count (CBC) report from 23 Sep 2026 has been authorized by Dr. Sarah Pathologist and reviewed by Dr. Smith.',
-    timestamp: '23 Sep 2026, 01:45 PM',
-    read: false,
-    link: '/reports',
-  },
-  {
-    id: 'P-NOTIF-2',
-    title: 'Upcoming Home Collection Reminder',
-    message: 'Home phlebotomist Vikas Kumar is scheduled to arrive tomorrow at 07:30 AM. 10 hours overnight fasting recommended.',
-    timestamp: '25 Sep 2026, 06:00 PM',
-    read: false,
-    link: '/live-map',
-  },
-];
-
-let localHealthTrends = [
-  {
-    biomarker: 'Fasting Blood Sugar',
-    unit: 'mg/dL',
-    target: '< 100',
-    history: [
-      { date: '2026-03-15', value: 118, flag: 'HIGH' },
-      { date: '2026-06-20', value: 106, flag: 'HIGH' },
-      { date: '2026-09-21', value: 98, flag: 'NORMAL' },
-    ],
-  },
-  {
-    biomarker: 'Hemoglobin',
-    unit: 'g/dL',
-    target: '13.0 - 17.0',
-    history: [
-      { date: '2026-03-15', value: 11.8, flag: 'LOW' },
-      { date: '2026-06-20', value: 12.1, flag: 'LOW' },
-      { date: '2026-09-23', value: 12.4, flag: 'LOW' },
-    ],
-  },
-  {
-    biomarker: 'Total Cholesterol',
-    unit: 'mg/dL',
-    target: '< 200',
-    history: [
-      { date: '2026-03-15', value: 215, flag: 'HIGH' },
-      { date: '2026-06-20', value: 195, flag: 'NORMAL' },
-      { date: '2026-09-21', value: 182, flag: 'NORMAL' },
-    ],
-  },
-];
 
 export const patientApi = {
   // Auth
@@ -122,48 +36,44 @@ export const patientApi = {
   },
 
   getCurrentUser: () => {
-    return CURRENT_PATIENT;
+    try {
+      const user = localStorage.getItem('currentUser');
+      return user ? JSON.parse(user) : null;
+    } catch {
+      return null;
+    }
   },
 
-  // Reports
+  // Reports (from authentic backend orders)
   getReports: async () => {
-    // Return reports for John Doe (ID: 3)
-    return INITIAL_REPORTS.filter((r) => r.patientId === 3);
+    try {
+      const res = await apiClient.get('/orders');
+      return Array.isArray(res.data) ? res.data : [];
+    } catch {
+      return [];
+    }
   },
 
   getReportById: async (id) => {
     const all = await patientApi.getReports();
-    return all.find((r) => r.id === id) || INITIAL_REPORTS[1];
+    return all.find((r) => r.id === id || r.orderNumber === id) || null;
   },
 
-  // Test Booking
+  downloadReport: async (reportNumber) => {
+    const res = await apiClient.get(`/reports/${encodeURIComponent(reportNumber)}/download`, {
+      responseType: 'blob',
+    });
+    return res.data;
+  },
+
+  // Test Booking (not backed by a persisted API yet)
   getTestCatalog: () => TEST_CATALOG,
 
-  createBooking: async (bookingData) => {
-    const newBooking = {
-      id: `BKG-2026-${Math.floor(100 + Math.random() * 900)}`,
-      status: 'CONFIRMED',
-      phlebotomist: {
-        name: 'Vikas Kumar',
-        phone: '+91 98888 11223',
-        credential: 'Certified Phlebotomist',
-        vaccinationStatus: 'Fully Vaccinated',
-      },
-      timeline: [
-        { title: 'Booking Confirmed', timestamp: 'Just now', status: 'completed', description: 'Order registered and slot reserved.' },
-        { title: 'Phlebotomist Assigned', timestamp: 'Today', status: 'completed', description: 'Vikas Kumar assigned with sterile collection kit.' },
-        { title: 'Sample Collection', timestamp: bookingData.date, status: 'in_progress', description: 'Collection slot reserved.' },
-        { title: 'Central Lab Intake', timestamp: 'Pending', status: 'pending', description: 'Barcode scanning at central pathology.' },
-        { title: 'Analyzer Processing', timestamp: 'Pending', status: 'pending', description: 'Running automated assay.' },
-        { title: 'Report Release', timestamp: 'Pending', status: 'pending', description: 'Verified report available for download.' },
-      ],
-      ...bookingData,
-    };
-    localBookings.unshift(newBooking);
-    return newBooking;
+  createBooking: async () => {
+    throw new Error('Home sample booking is not available yet in this version. Nothing was saved.');
   },
 
-  // Patient Feedback & Reviews (Data-driven: returns empty state if backend has no reviews)
+  // Patient Feedback & Reviews (data-driven)
   getReviews: async () => {
     try {
       const res = await apiClient.get('/reviews');
@@ -177,13 +87,11 @@ export const patientApi = {
     }
   },
 
-  getBookings: async () => localBookings,
+  getBookings: async () => [],
 
-  getLiveCollection: async () => localBookings[0] || null,
+  getLiveCollection: async () => null,
 
-  // Health History Trends
-  getHealthTrends: async () => localHealthTrends,
+  getHealthTrends: async () => [],
 
-  // Notifications
-  getNotifications: async () => localNotifications,
+  getNotifications: async () => [],
 };
