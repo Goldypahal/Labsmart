@@ -23,9 +23,12 @@ export default function Layout({ onLogout }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const user = labApi.getCurrentUser();
 
-  const handleLogout = () => {
-    labApi.logout();
-    if (onLogout) onLogout();
+  const handleLogout = async () => {
+    if (onLogout) {
+      await onLogout();
+    } else {
+      await labApi.logout().catch(() => {});
+    }
     navigate('/login');
   };
 

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Login from './pages/Login';
 import Layout from './components/Layout';
+import { apiClient, labApi } from './services/api';
+import { isLabStaff } from './utils/roles';
 
 // Native React Pages
 import Dashboard from './pages/Dashboard';
@@ -17,10 +19,31 @@ function App() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (localStorage.getItem('token')) {
-      setUser({ role: 'LAB_ADMIN', name: 'City Central Lab' });
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setLoading(false);
+      return;
     }
-    setLoading(false);
+
+    apiClient
+      .get('/auth/me')
+      .then((res) => {
+        const me = res.data?.data;
+        if (me && isLabStaff(me)) {
+          localStorage.setItem('currentUser', JSON.stringify(me));
+          setUser(me);
+        } else {
+          localStorage.removeItem('token');
+          localStorage.removeItem('currentUser');
+          setUser(null);
+        }
+      })
+      .catch(() => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('currentUser');
+        setUser(null);
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   if (loading) {
@@ -36,8 +59,13 @@ function App() {
 
   if (!user) return <Login onLogin={setUser} />;
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
+  const handleLogout = async () => {
+    try {
+      await labApi.logout();
+    } catch {
+      localStorage.removeItem('token');
+      localStorage.removeItem('currentUser');
+    }
     setUser(null);
   };
 

@@ -7,22 +7,13 @@ import Button from '../components/ui/Button';
 import { StatusBadge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { labApi } from '../services/api';
-
-const STAFF_ROLES = new Set(['SUPER_ADMIN', 'LAB_ADMIN', 'LAB_SUPERVISOR', 'LAB_TECHNICIAN', 'RECEPTIONIST']);
-const PATHOLOGIST_ROLES = new Set(['SUPER_ADMIN', 'LAB_SUPERVISOR']);
-
-function getUserRoles(user) {
-  if (!user) return [];
-  if (Array.isArray(user.roles) && user.roles.length > 0) return user.roles;
-  return user.role ? [user.role] : [];
-}
+import { isLabStaff, isPathologist as checkPathologist } from '../utils/roles';
 
 export default function Orders() {
   const navigate = useNavigate();
   const user = labApi.getCurrentUser();
-  const roles = getUserRoles(user);
-  const isStaff = roles.some((r) => STAFF_ROLES.has(r));
-  const isPathologist = roles.some((r) => PATHOLOGIST_ROLES.has(r));
+  const isStaff = isLabStaff(user);
+  const isPathologist = checkPathologist(user);
 
   const [samples, setSamples] = useState([]);
   const [patients, setPatients] = useState([]);
