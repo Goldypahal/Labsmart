@@ -258,6 +258,7 @@ async function request(path: string, init: RequestInit & { token?: string } = {}
 
 before(async () => {
   const fakePrisma: any = {
+    $queryRawUnsafe: async () => [{ val: nextId('seq').replace(/\D/g, '') }],
     doctor: {
       findUnique: async ({ where }: any) => doctors.find((d) => d.userId === where.userId || d.id === where.id) ?? null,
       findFirst: async ({ where }: any) => {

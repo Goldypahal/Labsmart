@@ -1,13 +1,13 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
+import { hasAnyRole, LAB_STAFF_ROLES, ROLES } from '../../config/permissions.js';
+import { nextOrderNumber } from '../../utils/order-number.js';
 
-const DEFAULT_TEST_PRICE = 350;
-const LAB_STAFF_ROLES = new Set(['SUPER_ADMIN', 'LAB_ADMIN', 'LAB_SUPERVISOR', 'LAB_TECHNICIAN', 'RECEPTIONIST']);
 const EDITABLE_ORDER_STATUSES = new Set(['ORDERED', 'SCHEDULED']);
 
 const createPrescriptionSchema = z.object({
-  patientId: z.union([z.string().trim().min(1), z.number().int().positive()]),
+  patientId: z.string().trim().min(1),
   tests: z.array(z.string().trim().min(1)).min(1).max(30),
   priority: z.enum(['ROUTINE', 'URGENT', 'STAT']).optional().default('ROUTINE'),
   notes: z.string().trim().max(2000).optional(),
@@ -28,6 +28,7 @@ function getUserRoles(req: Request): string[] {
 async function resolveTestItems(tx: any, tests: string[]) {
   const catalogEntries = await tx.testCatalog.findMany({
     where: {
+      isActive: true,
       OR: [
         { name: { in: tests } },
         { code: { in: tests } },
@@ -42,22 +43,22 @@ async function resolveTestItems(tx: any, tests: string[]) {
   }
 
   let totalAmount = 0;
-  const prescriptionItems: Array<{ testName: string; testCatalogId: string | null }> = [];
+  const unknownTests: string[] = [];
+  const prescriptionItems: Array<{ testName: string; testCatalogId: string }> = [];
   const orderItems: Array<{ testCatalogId: string; price: number }> = [];
 
   for (const testName of tests) {
     const match = byKey.get(testName.toLowerCase());
-    if (match) {
-      totalAmount += match.basePrice;
-      prescriptionItems.push({ testName, testCatalogId: match.id });
-      orderItems.push({ testCatalogId: match.id, price: match.basePrice });
-    } else {
-      totalAmount += DEFAULT_TEST_PRICE;
-      prescriptionItems.push({ testName, testCatalogId: null });
+    if (!match) {
+      unknownTests.push(testName);
+      continue;
     }
+    totalAmount += match.basePrice;
+    prescriptionItems.push({ testName, testCatalogId: match.id });
+    orderItems.push({ testCatalogId: match.id, price: match.basePrice });
   }
 
-  return { prescriptionItems, orderItems, totalAmount };
+  return { prescriptionItems, orderItems, totalAmount, unknownTests };
 }
 
 export const prescriptionsController = {
@@ -79,10 +80,9 @@ export const prescriptionsController = {
     const patient = await prisma.patient.findFirst({
       where: {
         OR: [
-          { id: String(patientId) },
-          { mrn: String(patientId) },
-          { userId: String(patientId) },
-          ...(Number.isSafeInteger(Number(patientId)) ? [{ mrn: `MRN-2026-00${patientId}` }] : []),
+          { id: patientId },
+          { mrn: patientId },
+          { userId: patientId },
         ],
       },
     });
@@ -95,21 +95,22 @@ export const prescriptionsController = {
       return;
     }
 
-    const facility = await prisma.facility.findFirst() || await prisma.facility.create({
-      data: {
-        name: 'Pahal Central Hospital & Diagnostic Institute',
-        code: 'PCH-BLR-01',
-        type: 'HOSPITAL',
-        address: '100 Feet Ring Road, Indiranagar',
-        city: 'Bengaluru',
-        phone: '+91 80 2500 0000',
-      },
-    });
-
-    const orderNumber = `ORD-2026-${Math.floor(10000 + Math.random() * 90000)}`;
+    const facility = await prisma.facility.findFirst();
+    if (!facility) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'FACILITY_NOT_CONFIGURED', message: 'No laboratory facility is configured.' },
+      });
+      return;
+    }
 
     const result = await prisma.$transaction(async (tx) => {
-      const { prescriptionItems, orderItems, totalAmount } = await resolveTestItems(tx, tests);
+      const { prescriptionItems, orderItems, totalAmount, unknownTests } = await resolveTestItems(tx, tests);
+      if (unknownTests.length > 0) {
+        return { unknownTests };
+      }
+
+      const orderNumber = await nextOrderNumber(tx);
 
       const newPrescription = await tx.prescription.create({
         data: {
@@ -133,7 +134,7 @@ export const prescriptionsController = {
           status: 'ORDERED',
           priority,
           totalAmount,
-          ...(orderItems.length > 0 ? { items: { create: orderItems } } : {}),
+          items: { create: orderItems },
           statusHistory: {
             create: {
               status: 'ORDERED',
@@ -144,23 +145,37 @@ export const prescriptionsController = {
         },
       });
 
-      return { prescription: newPrescription, order: newOrder };
+      return { prescription: newPrescription, order: newOrder, unknownTests: [] as string[] };
     });
+
+    if ('unknownTests' in result && result.unknownTests.length > 0) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'UNKNOWN_TEST',
+          message: `Unknown or inactive test(s): ${result.unknownTests.join(', ')}`,
+          unknownTests: result.unknownTests,
+        },
+      });
+      return;
+    }
+
+    const { prescription, order } = result as { prescription: any; order: any };
 
     res.status(201).json({
       success: true,
-      id: result.prescription.id,
-      doctorId: result.prescription.doctorId,
-      patientId: result.prescription.patientId,
+      id: prescription.id,
+      doctorId: prescription.doctorId,
+      patientId: prescription.patientId,
       patientName: `${patient.firstName} ${patient.lastName}`,
       tests,
-      status: result.prescription.status,
-      orderNumber: result.order.orderNumber,
-      orderStatus: result.order.status,
-      totalAmount: Number(result.order.totalAmount),
-      createdAt: result.prescription.createdAt.toISOString(),
-      updatedAt: result.prescription.updatedAt.toISOString(),
-      data: result,
+      status: prescription.status,
+      orderNumber: order.orderNumber,
+      orderStatus: order.status,
+      totalAmount: Number(order.totalAmount),
+      createdAt: prescription.createdAt.toISOString(),
+      updatedAt: prescription.updatedAt.toISOString(),
+      data: { prescription, order },
     });
   },
 
@@ -168,9 +183,9 @@ export const prescriptionsController = {
     const userRoles = getUserRoles(req);
     let whereClause: any = {};
 
-    if (!userRoles.some((r) => LAB_STAFF_ROLES.has(r))) {
-      const isDoctor = userRoles.includes('DOCTOR');
-      const isPatient = userRoles.includes('PATIENT');
+    if (!hasAnyRole(userRoles, LAB_STAFF_ROLES)) {
+      const isDoctor = userRoles.includes(ROLES.DOCTOR);
+      const isPatient = userRoles.includes(ROLES.PATIENT);
 
       if (!isDoctor && !isPatient) {
         res.status(403).json({
@@ -248,7 +263,7 @@ export const prescriptionsController = {
     }
 
     const userRoles = getUserRoles(req);
-    const isSuperAdmin = userRoles.includes('SUPER_ADMIN');
+    const isSuperAdmin = userRoles.includes(ROLES.SUPER_ADMIN);
 
     if (!isSuperAdmin) {
       const doctor = await prisma.doctor.findUnique({
@@ -290,8 +305,11 @@ export const prescriptionsController = {
     }
 
     const updatedAt = new Date();
-    const { totalAmount } = await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
       const resolved = await resolveTestItems(tx, tests);
+      if (resolved.unknownTests.length > 0) {
+        return { unknownTests: resolved.unknownTests };
+      }
 
       await tx.prescriptionItem.deleteMany({ where: { prescriptionId: id } });
       await tx.prescriptionItem.createMany({
@@ -312,15 +330,13 @@ export const prescriptionsController = {
 
       for (const order of prescription.labOrders) {
         await tx.labOrderItem.deleteMany({ where: { orderId: order.id } });
-        if (resolved.orderItems.length > 0) {
-          await tx.labOrderItem.createMany({
-            data: resolved.orderItems.map((item) => ({
-              orderId: order.id,
-              testCatalogId: item.testCatalogId,
-              price: item.price,
-            })),
-          });
-        }
+        await tx.labOrderItem.createMany({
+          data: resolved.orderItems.map((item) => ({
+            orderId: order.id,
+            testCatalogId: item.testCatalogId,
+            price: item.price,
+          })),
+        });
         await tx.labOrder.update({
           where: { id: order.id },
           data: {
@@ -330,14 +346,26 @@ export const prescriptionsController = {
         });
       }
 
-      return resolved;
+      return { unknownTests: [] as string[], totalAmount: resolved.totalAmount };
     });
+
+    if (outcome.unknownTests.length > 0) {
+      res.status(400).json({
+        success: false,
+        error: {
+          code: 'UNKNOWN_TEST',
+          message: `Unknown or inactive test(s): ${outcome.unknownTests.join(', ')}`,
+          unknownTests: outcome.unknownTests,
+        },
+      });
+      return;
+    }
 
     res.json({
       success: true,
       id,
       tests,
-      totalAmount,
+      totalAmount: outcome.totalAmount,
       updatedAt: updatedAt.toISOString(),
     });
   },

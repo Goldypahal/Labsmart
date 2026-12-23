@@ -62,11 +62,11 @@ export default function ResultEntry() {
 
   const currentSample = samples.find((s) => s.id === selectedSampleId);
 
-  // Match test panel in catalog
-  const panelText = currentSample?.testPanel?.toLowerCase() || '';
+  // Match test panel strictly by catalog ID/code — never fall back to CBC (catalog[0]).
+  const panelCode = currentSample?.testCode || currentSample?.testPanel || '';
   const currentPanel = catalog.find(
-    (p) => panelText && (panelText.includes(p.category.toLowerCase()) || panelText.includes(p.id.toLowerCase()))
-  ) || catalog[0]; // fallback to CBC if not matched
+    (p) => panelCode && (p.id.toLowerCase() === panelCode.toLowerCase() || (p.code && p.code.toLowerCase() === panelCode.toLowerCase()))
+  ) || null;
 
   const handleInputChange = (paramName, val) => {
     setValues((prev) => ({ ...prev, [paramName]: val }));
@@ -209,6 +209,13 @@ export default function ResultEntry() {
       </Card>
 
       {/* Parameter Entry Table */}
+      {!currentPanel ? (
+        <Card>
+          <div role="alert" className="p-4 text-xs text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl">
+            No matching test panel definition was found for this order ({currentSample?.testPanel || 'unspecified'}). Result entry is blocked until a matching catalog ID is configured.
+          </div>
+        </Card>
+      ) : (
       <Card
         header={
           <div className="flex items-center justify-between">
@@ -298,6 +305,7 @@ export default function ResultEntry() {
           />
         </div>
       </Card>
+      )}
     </div>
   );
 }

@@ -516,6 +516,7 @@ enum ParameterFlag {
   HIGH
   CRITICAL_LOW
   CRITICAL_HIGH
+  UNVERIFIED
 }
 
 model ResultParameter {
