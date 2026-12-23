@@ -5,21 +5,11 @@ import { Card } from '../components/ui/Card';
 import Button from '../components/ui/Button';
 
 export default function Chat() {
-  const [messages, setMessages] = useState([
-    { sender: 'Central Pathology Desk', text: 'Hello John, your blood specimen #SMP-89022 for Complete Blood Count was processed and certified by Dr. Sarah Pathologist.', time: '23 Sep 01:50 PM' },
-    { sender: 'John Doe', text: 'Thank you. Does my doctor have access to the results as well?', time: '23 Sep 02:00 PM' },
-    { sender: 'Central Pathology Desk', text: 'Yes, Dr. Smith has been notified and the report is attached to your hospital health record.', time: '23 Sep 02:05 PM' },
-  ]);
+  const [messages] = useState([]);
   const [inputText, setInputText] = useState('');
 
   const handleSend = (e) => {
     e.preventDefault();
-    if (!inputText.trim()) return;
-    setMessages((prev) => [
-      ...prev,
-      { sender: 'John Doe', text: inputText, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) },
-    ]);
-    setInputText('');
   };
 
   return (

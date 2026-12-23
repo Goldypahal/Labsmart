@@ -39,8 +39,7 @@ const DEMO_SAMPLES = [
   },
 ];
 
-let localInvoices = [];
-let localQualityLogs = [];
+// In-memory billing and QC stubs removed (Phase 3): fail loudly on writes until backed by real APIs.
 
 export const labApi = {
   // Auth
@@ -125,21 +124,15 @@ export const labApi = {
   // Test reference parameters
   getTestCatalog: () => TEST_CATALOG,
 
-  // Quality Control (Data-driven)
-  getQualityLogs: async () => localQualityLogs,
+  // Quality Control (persisted backend API not available yet)
+  getQualityLogs: async () => [],
 
-  addQualityLog: async (log) => {
-    const newLog = {
-      id: `QC-${Date.now()}`,
-      ...log,
-      date: new Date().toISOString().replace('T', ' ').slice(0, 16),
-    };
-    localQualityLogs.unshift(newLog);
-    return newLog;
+  addQualityLog: async () => {
+    throw new Error('Saving QC logs is not available yet in this version. Nothing was saved.');
   },
 
-  // Billing (Data-driven)
-  getInvoices: async () => localInvoices,
+  // Billing (persisted backend API not available yet)
+  getInvoices: async () => [],
 
   // Feedback & Reviews (Strictly data-driven with honest empty fallback)
   getReviews: async () => {

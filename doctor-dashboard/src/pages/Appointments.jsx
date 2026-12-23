@@ -53,10 +53,11 @@ export default function Appointments() {
   const handleCreate = async (e) => {
     e.preventDefault();
     const pt = patients.find((p) => String(p.id) === String(newPatientId));
+    const currentUser = clinicalApi.getCurrentUser?.();
     await clinicalApi.createAppointment({
-      patientId: Number(newPatientId),
+      patientId: newPatientId,
       patientName: pt?.name || 'Patient',
-      doctor: 'Dr. Smith',
+      doctor: currentUser?.name || currentUser?.email || 'Ordering clinician',
       specialty: 'Internal Medicine',
       type: newType,
       date: newDate,

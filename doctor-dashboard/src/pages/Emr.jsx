@@ -23,7 +23,7 @@ import { clinicalApi } from '../services/api';
 export default function Emr() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const patientId = id ? Number(id) : 5; // Default to Rajesh Verma if /emr root
+  const patientId = id || null;
 
   const [patient, setPatient] = useState(null);
   const [reports, setReports] = useState([]);

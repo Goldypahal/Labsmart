@@ -165,7 +165,7 @@ export default function Dashboard() {
                   Sample #{rep.sampleId} • Reported on {rep.reportingDate}
                 </div>
                 <div className="text-[11px] text-teal-600 dark:text-teal-400 font-medium">
-                  Verified by: {rep.verifiedBy} • Reviewed by Dr. Smith
+                  Verified by: {rep.verifiedBy || 'Pending authorization'}
                 </div>
               </div>
 

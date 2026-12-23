@@ -242,7 +242,7 @@ export default function Verification() {
         onClose={() => setShowConfirm(false)}
         onConfirm={handleAuthorize}
         title="Pathologist Electronic Sign-Off Confirmation"
-        message={`Authorize and digitally sign diagnostic test results for ${selectedSample?.patientName}? This releases the official medical report to clinician Dr. Smith and the patient portal.`}
+        message={`Authorize and digitally sign diagnostic test results for ${selectedSample?.patientName || 'this patient'}? This releases the official medical report to the ordering clinician and patient portal.`}
         confirmText="Authorize & Sign"
         isLoading={isAuthorizing}
       />

@@ -37,10 +37,11 @@ export default function Notes() {
     setIsSaving(true);
     try {
       const pt = patients.find((p) => String(p.id) === String(patientId));
+      const currentUser = clinicalApi.getCurrentUser?.();
       await clinicalApi.createClinicalNote({
-        patientId: Number(patientId),
+        patientId,
         patientName: pt?.name || 'Patient',
-        doctor: 'Dr. Smith',
+        doctor: currentUser?.name || currentUser?.email || 'Ordering clinician',
         diagnosis,
         content,
         prescriptions: rxList ? rxList.split(',').map((r) => r.trim()).filter(Boolean) : [],

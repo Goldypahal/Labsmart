@@ -24,12 +24,12 @@ export default function Orders() {
   const [isLoading, setIsLoading] = useState(true);
   const [showAccessionModal, setShowAccessionModal] = useState(false);
 
-  // Accession form state
-  const [patientName, setPatientName] = useState('Rajesh Verma');
-  const [patientId, setPatientId] = useState(5);
-  const [testPanel, setTestPanel] = useState('Complete Blood Count (CBC)');
-  const [specimen, setSpecimen] = useState('Whole Blood (Lavender EDTA Tube)');
-  const [priority, setPriority] = useState('Routine');
+  // Accession form state (never pre-filled with fake patient data)
+  const [patientName, setPatientName] = useState('');
+  const [patientId, setPatientId] = useState('');
+  const [testPanel, setTestPanel] = useState('');
+  const [specimen, setSpecimen] = useState('');
+  const [priority, setPriority] = useState('ROUTINE');
   const [isAccessioning, setIsAccessioning] = useState(false);
 
   useEffect(() => {
@@ -53,9 +53,7 @@ export default function Orders() {
     try {
       await labApi.createAccession({
         patientName,
-        patientId: Number(patientId),
-        age: 58,
-        gender: 'Male',
+        patientId: patientId || null,
         testPanel,
         specimen,
         priority,

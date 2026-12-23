@@ -109,7 +109,7 @@ export default function Reports() {
                       Certified Pathology Results
                     </span>
                     <p className="text-teal-800 dark:text-teal-300 leading-relaxed">
-                      Authorized by {selectedReport.verifiedBy}. Clinician Dr. Smith has reviewed these findings. Interpretation is provided for consultation context.
+                      {selectedReport.verifiedBy ? `Authorized by ${selectedReport.verifiedBy}.` : 'Awaiting pathologist authorization.'} Interpretation is provided for consultation context.
                     </p>
                   </div>
                 </div>
